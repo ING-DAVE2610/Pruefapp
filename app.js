@@ -1,5 +1,5 @@
 /* Bei jeder Änderung hier und in sw.js erhöhen */
-const VERSION = '1.2';
+const VERSION = '1.4';
 /* Ablauf der App: Speicherung, Navigation, Bogen, Übersicht, Kompendium */
 const $ = (s, w = document) => w.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -82,6 +82,8 @@ const INFO = {
 function gbuStufe() { if (wert('gb_da') === 'nein') return 'nicht durchgeführt'; let off = 0, bad = 0; const s = ABSCHNITTE.find(s => s.id === 'gbu'); for (const g of s.gruppen) for (const it of g.punkte || []) if (it.id !== 'gb_erg' && sichtbar(s, g, it)) { if (istMangel(it)) bad++; else if (!beantwortet(it)) off++; } return bad ? 'nicht angemessen' : off ? 'noch offen' : 'angemessen'; }
 
 /* ---------- Darstellung ---------- */
+const symbol = p => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const SYM = { stift: symbol('<path d="M4 20l1.2-4.6L16.4 4.2a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z"/><path d="M14 6.6l3.4 3.4"/>'), radierer: symbol('<path d="M8.6 19.5L3.9 14.8a1.8 1.8 0 0 1 0-2.6l7.9-7.9a1.8 1.8 0 0 1 2.6 0l5.3 5.3a1.8 1.8 0 0 1 0 2.6l-7.3 7.3z"/><path d="M8 8.1l7.9 7.9"/><path d="M8.6 19.5H20.5"/>') };
 const bt = (akt, txt, o = {}) => `<button type="button" data-t="${akt}" ${o.d || ''} class="${o.c || ''}" ${o.an !== undefined ? `aria-pressed="${!!o.an}"` : ''} ${o.x || ''}>${txt}</button>`;
 const berWahl = (v, attr) => `<select ${attr} aria-label="Arbeitsbereich"><option value="">Bereich</option>${S.p.f.ber.filter(b => b.n).map(b => `<option value="${b.id}" ${v === b.id ? 'selected' : ''}>${esc(b.n)}</option>`).join('')}</select>`;
 
@@ -107,7 +109,7 @@ const fwahl = (k, n, O) => `<div><label>${n}</label><div class="opt" style="marg
 function geschlecht() { const f = S.p.f, n = c.an, p = zahl(f.mp); if (n == null || (p == null && !f.mz && !f.wz)) return ''; if (f.mz || f.wz) { const s = (zahl(f.mz) || 0) + (zahl(f.wz) || 0); return `${f.mz || 0} Männer, ${f.wz || 0} Frauen${s !== n ? ` (Summe ${s}, Beschäftigte gesamt ${n})` : ''}`; } const m = Math.round(n * Math.min(100, p) / 100); return `ca. ${m} Männer, ca. ${n - m} Frauen`; }
 function allg() {
   const f = S.p.f;
-  return `<h1>Allgemeine Angaben</h1><h2>Betrieb</h2><div class="form">${feld('firma', 'Firma')}${feld('adresse', 'Adresse')}${feld('datum', 'Datum', 'type="date"')}${feld('zeit', 'Uhrzeit', 'type="time"')}</div>
+  return `<h1>Allgemeine Angaben</h1><h2>Betrieb</h2><div class="form">${feld('firma', 'Firma')}${feld('adresse', 'Adresse')}${feld('datum', 'Datum', 'type="date"')}${feld('zeit', 'Beginn', 'type="time"')}${feld('ende', 'Ende', 'type="time"')}</div>
   <h2>Gesprächspartner</h2>${f.gp.map((g, i) => `<div class="ber"><div class="reihe" style="flex-wrap:nowrap"><input data-gp="${i}" data-g="n" placeholder="Name" aria-label="Name" value="${esc(g.n)}"><input data-gp="${i}" data-g="r" placeholder="Funktion" aria-label="Funktion" value="${esc(g.r)}"></div>${bt('gpweg', '✕', { d: `data-i="${i}"`, x: 'aria-label="Entfernen"' })}</div>`).join('')}${bt('gpneu', '＋ Person')}
   <h2>Tätigkeit am Standort</h2>${Ink.html('taetig', 130, 'Tätigkeit am Standort')}
   <h2>Arbeitsbereiche und Abteilungen</h2><p class="leise">„Begehung“ antippen, wenn du dir den Bereich ansehen willst.</p>${f.ber.map((b, i) => `<div class="ber"><input data-ber="${i}" placeholder="z. B. Werkstatt" aria-label="Arbeitsbereich" value="${esc(b.n)}">${bt('beg', 'Begehung', { d: `data-i="${i}"`, an: b.beg })}${bt('berweg', '✕', { d: `data-i="${i}"`, x: 'aria-label="Bereich entfernen"' })}</div>`).join('')}${bt('berneu', '＋ Bereich')}
@@ -123,7 +125,7 @@ function begehung() {
   const b = B.find(b => b.id === S.bb) || B[0]; S.bb = b.id; const g = S.p.beg[b.id] ||= {};
   const st = ['l_ba', 'l_gs', 'l_gb'].flatMap(l => (S.p.l[l] || []).filter(z => z.ber === b.id && z.name).map(z => [z, { l_ba: 'Betriebsanweisung', l_gs: 'Gefahrstoff', l_gb: 'Gefährdungsbeurteilung' }[l]]));
   return `<h1>Betriebsbegehung</h1><div class="opt" style="margin:14px 0">${B.map(x => bt('bb', esc(x.n || 'ohne Namen'), { d: `data-i="${x.id}"`, an: x.id === b.id })).join('')}</div>
-  <h2>Notizen zu ${esc(b.n || 'diesem Bereich')}</h2>${Ink.html('bg_' + b.id, 300, 'Notizen zum Bereich')}
+  <h2>Notizen zu ${esc(b.n || 'diesem Bereich')}</h2><p class="leise">Nur für den Aktenvermerk. Mängel bitte unten erfassen, damit sie ins Revisionsschreiben kommen.</p>${Ink.html('bg_' + b.id, 300, 'Notizen zum Bereich')}
   ${st.length ? `<h2>Stichproben aus dem Gespräch</h2>${st.map(([z, n]) => `<div class="eintrag"><div><b>${esc(z.name)}</b><div class="leise">${n}${z.wahl ? ', ' + esc(z.wahl) : ''}</div></div><div class="opt">${bt('zz', 'vor Ort zugänglich', { d: `data-z="${z.id}" data-o="zug"`, an: z.zug })}${bt('zz', 'passt zur Praxis', { d: `data-z="${z.id}" data-o="prax"`, an: z.prax })}</div></div>`).join('')}` : ''}
   <h2>Weitere Mängel</h2>${(g.x || []).map((x, i) => `<div class="zeile mangel"><div><input data-xt="${i}" placeholder="Stichwort (optional)" aria-label="Stichwort" value="${esc(x.t)}"><div class="neben">${bt('rechtx', 'Rechtsgrundlage wählen' + (x.r?.length ? ` (${x.r.length})` : ''), { d: `data-i="${i}"`, c: 'klein' })}${bt('xweg', 'Entfernen', { d: `data-i="${i}"`, c: 'klein' })}</div></div>${Ink.html('x_' + x.id, 116, 'Mangel')}</div>`).join('')}${bt('xneu', '＋ Mangel')}
   <h2>Merkliste</h2><p class="leise">Nur eine Gedächtnisstütze. Punkte ohne Eingabe gelten nicht als Mangel.</p>${MERKLISTE.map((m, i) => { const v = g[i]?.v; return `<section class="punkt ${v === 'Mangel' ? 'mangel' : ''}" ${v === 'Mangel' ? '' : 'style="grid-template-columns:minmax(0,1fr)"'}><div><div class="frage" style="margin-bottom:2px">${m[0]}</div><p class="leise">${m[1]}</p><div class="opt">${['in Ordnung', 'Mangel', 'nicht relevant'].map(o => bt('merk', o, { d: `data-i="${i}" data-o="${o}"`, an: v === o, c: o === 'Mangel' ? 'b' : '' })).join('')}</div></div>${v === 'Mangel' ? Ink.html(`b_${b.id}_${i}`, 116, 'Mangel ' + m[0]) : ''}</section>`; }).join('')}`;
@@ -131,7 +133,8 @@ function begehung() {
 function uebersicht() {
   const M = maengel(), N = nachreichen(), O = ABSCHNITTE.filter(s => !s.wenn || s.wenn(c)).map(s => [s, zaehle(s)]).filter(x => x[1].off);
   return `<h1>Übersicht und Export</h1><p class="leise" style="margin-top:8px">${M.length} ${M.length === 1 ? 'Mangel' : 'Mängel'}, ${N.length} nachzureichende Unterlagen</p>
-  <div class="reihe" style="margin:14px 0">${bt('export', 'Als Word oder PDF exportieren', { c: 'haupt' })}${bt('sichern', 'Datensicherung')}${bt('fertig', S.p.fertig ? 'Prüfung wieder öffnen' : 'Prüfung abschließen')}</div>
+  <div class="reihe" style="margin:14px 0">${bt('export', 'Als Word oder PDF exportieren', { c: 'haupt' })}${bt('sichern', 'Datensicherung')}${bt('fertig', S.p.fertig ? 'Prüfung wieder öffnen' : 'Prüfung beenden')}</div>
+  <p><b>Vor Ort:</b> ${S.p.f.ende ? esc(vorOrt(S.p.f)) + (S.p.f.zeit > S.p.f.ende ? ' <b>Das Ende liegt vor dem Beginn, bitte prüfen.</b>' : '') : (S.p.f.zeit ? 'seit ' + esc(S.p.f.zeit) + ' Uhr. ' : '') + 'Das Ende wird eingetragen, wenn du die Prüfung beendest.'} ${bt('gehe', 'Zeiten ändern', { d: 'data-s="allg"', c: 'klein' })}</p>
   ${O.length ? `<h2>Noch nicht angesprochen</h2><div class="opt">${O.map(([s, z]) => bt('gehe', `${s.nr}. ${s.kurz || s.titel}: ${z.off}`.replace('J. ', ''), { d: `data-s="${s.id}"` })).join('')}</div>` : ''}
   <h2>Mängel</h2><div class="liste">${M.map((m, i) => { const b = m.ink.map(k => Ink.bild(k)).find(Boolean); return `<div class="m2"><h3>${esc(m.titel)}</h3>${m.detail ? `<p class="leise">${esc(m.detail)}</p>` : ''}${b ? `<img src="${b.url}" width="${b.w}" height="${b.h}" style="height:auto" alt="Handschriftliche Notiz">` : '<p class="leise">Keine Notiz geschrieben.</p>'}<p>${m.recht.map(k => esc(recht(k).n)).join(', ') || 'Keine Rechtsgrundlage zugeordnet'}</p><div class="reihe">${bt('rechtm', 'Rechtsgrundlage ändern', { d: `data-i="${i}"`, c: 'klein' })}${bt('gehe', 'Zum Punkt', { d: `data-s="${m.sec}"`, c: 'klein' })}</div></div>`; }).join('') || '<p style="padding:14px 0">Bisher keine Mängel.</p>'}</div>
   ${N.length ? `<h2>Nachzureichende Unterlagen</h2><ul>${N.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`;
@@ -150,12 +153,12 @@ function kompendium() {
 
 function kopf() {
   const imBogen = S.sicht === 'p';
-  $('#kopf').innerHTML = `${bt('navauf', 'Abschnitte', { x: 'id="navauf"' })}${S.sicht !== 'start' ? bt('start', S.sicht === 'kb' && S.p ? 'Zurück' : 'Alle Prüfungen') : ''}<b id="ktitel">${imBogen ? esc(S.p.f.firma || 'Neue Prüfung') : 'Systemprüfung'}</b>${imBogen ? bt('stift', 'Stift', { an: Ink.werkzeug === 'stift' }) + bt('radierer', 'Radierer', { an: Ink.werkzeug === 'radierer' }) + bt('finger', 'Finger schreibt', { an: Ink.finger }) + '<span id="stand" role="status">gespeichert</span>' : ''}<span id="version" ${imBogen ? 'class="imbogen"' : ''}>Version ${VERSION}</span>`;
+  $('#kopf').innerHTML = `${bt('navauf', 'Abschnitte', { x: 'id="navauf"' })}${S.sicht !== 'start' ? bt('start', S.sicht === 'kb' && S.p ? 'Zurück' : 'Alle Prüfungen') : ''}<b id="ktitel">${imBogen ? esc(S.p.f.firma || 'Neue Prüfung') : 'Systemprüfung'}</b>${imBogen ? ['stift', 'radierer'].map(w => bt(w, SYM[w], { an: Ink.werkzeug === w, c: 'sym', x: `aria-label="${w === 'stift' ? 'Stift' : 'Radierer'}" title="${w === 'stift' ? 'Stift' : 'Radierer'}"` })).join('') + '<span id="stand" role="status">gespeichert</span>' : ''}<span id="version" ${imBogen ? 'class="imbogen"' : ''} title="Version ${VERSION}">v ${VERSION}</span>`;
 }
 function nav() {
   if (S.sicht !== 'p') { $('#nav').innerHTML = ''; return; }
   const z = (id, nr, n, r = '') => `<button type="button" data-t="gehe" data-s="${id}" ${S.sec === id ? 'aria-current="true"' : ''}><span class="n">${nr}</span><span>${n}</span><small>${r}</small></button>`;
-  $('#nav').innerHTML = z('allg', 'A', 'Allgemeine Angaben') + ABSCHNITTE.filter(s => !s.wenn || s.wenn(c)).map(s => { const x = zaehle(s); return z(s.id, s.nr, s.kurz || s.titel, (x.m ? `<span class="rot" title="Mängel">${x.m} M</span> ` : '') + (x.off ? `<span title="noch offen">${x.off}</span>` : '✓')); }).join('') + '<hr>' + z('beg', 'B', 'Betriebsbegehung') + z('frei', 'N', 'Freie Notizen') + z('ueb', 'Ü', 'Übersicht und Export') + '<hr>' + `<button type="button" data-t="kompendium"><span class="n">§</span><span>Kompendium</span><small></small></button>`;
+  $('#nav').innerHTML = z('allg', 'A', 'Allgemeine Angaben') + ABSCHNITTE.filter(s => !s.wenn || s.wenn(c)).map(s => { const x = zaehle(s); return z(s.id, s.nr, s.kurz || s.titel, (x.m ? `<span class="rot" title="Mängel">${x.m} M</span> ` : '') + (x.off ? '' : '<span class="ok" title="alles besprochen">✓</span>')); }).join('') + '<hr>' + z('beg', 'B', 'Betriebsbegehung') + z('frei', 'N', 'Freie Notizen') + z('ueb', 'Ü', 'Übersicht und Export') + '<hr>' + `<button type="button" data-t="kompendium"><span class="n">§</span><span>Kompendium</span><small></small></button>`;
 }
 function zeig(oben) {
   clearTimeout(zeig.t); $('#app').className = S.sicht === 'p' ? '' : 'start'; const h = $('#inhalt'), y = h.scrollTop; let x;
@@ -174,7 +177,10 @@ async function speichere() {
 }
 addEventListener('pagehide', speichere); document.addEventListener('visibilitychange', () => { if (document.hidden) speichere(); });
 Ink.daten = () => S.p.i; Ink.geaendert = () => { geaendert(); };
-const neuP = () => { const n = new Date(); return { id: uid(), v: 1, g: Date.now(), f: { datum: heute(), zeit: String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'), gp: [{}], ber: [{ id: uid() }] }, a: {}, l: {}, m: {}, beg: {}, i: {} }; };
+const uhr = () => { const n = new Date(); return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); };
+/* Zeit vor Ort: „10:05 bis 12:40 Uhr (2 Std. 35 Min.)“, ohne Ende nur der Beginn */
+const vorOrt = f => { const m = z => /^\d\d:\d\d/.test(z || '') ? +z.slice(0, 2) * 60 + +z.slice(3, 5) : null, a = m(f.zeit), b = m(f.ende); if (a === null) return b === null ? '' : 'bis ' + f.ende + ' Uhr'; if (b === null) return f.zeit + ' Uhr'; const d = b - a, h = Math.floor(d / 60); return `${f.zeit} bis ${f.ende} Uhr` + (d >= 0 ? ` (${[h && h + ' Std.', (d % 60 || !h) && d % 60 + ' Min.'].filter(Boolean).join(' ')})` : ''); };
+const neuP = () => { return { id: uid(), v: 1, g: Date.now(), f: { datum: heute(), zeit: uhr(), gp: [{}], ber: [{ id: uid() }] }, a: {}, l: {}, m: {}, beg: {}, i: {} }; };
 /* ---------- Zentrale Rechtstexte ----------
    Die Datei rechtstexte.json liegt neben der App. e = Texte, l = Verknüpfungen je Prüfpunkt, g/lg = Zeit der letzten Änderung, x = gelöscht oder zurückgesetzt,
    zg = Zeiten im zuletzt geladenen zentralen Stand. Bei gleichem Text gilt die neuere Fassung. */
@@ -240,7 +246,7 @@ const T = {
   navauf() { $('#app').classList.toggle('navauf'); },
   gehe(d) { S.sec = d.s; zeig(true); },
   weiter() { const L = ['allg', ...ABSCHNITTE.filter(s => !s.wenn || s.wenn(c)).map(s => s.id), 'beg']; S.sec = L[L.indexOf(S.sec) + 1] || 'ueb'; zeig(true); },
-  stift() { Ink.werkzeug = 'stift'; kopf(); }, radierer() { Ink.werkzeug = 'radierer'; kopf(); }, finger() { Ink.finger = !Ink.finger; kopf(); },
+  stift() { Ink.werkzeug = 'stift'; kopf(); }, radierer() { Ink.werkzeug = 'radierer'; kopf(); },
   wahl(d) { const a = S.p.a[d.id] ||= {}; const alt = a.v; a.v = alt === d.o ? null : d.o; a.m = null; geaendert(); zeig(); },
   multi(d) { const a = S.p.a[d.id] ||= {}, v = a.v || []; a.v = v.includes(d.o) ? v.filter(x => x !== d.o) : [...v, d.o]; geaendert(); zeig(); },
   mangel(d) { const a = S.p.a[d.id] ||= {}; a.m = !istMangel(IDX[d.id]); geaendert(); zeig(); },
@@ -262,7 +268,7 @@ const T = {
   rechtx(d) { const x = S.p.beg[S.bb].x[d.i]; rechtWahl(x.r || [], r => { x.r = r; geaendert(); zeig(); }); },
   rechtm(d) { const m = maengel()[d.i]; rechtWahl(m.recht, r => { m.ziel.r = r; geaendert(); zeig(); }); },
   rok() { const r = [...$('#rl').querySelectorAll(':checked')].map(x => x.value); zu(); S.rw(r); },
-  fertig() { S.p.fertig = !S.p.fertig; geaendert(); zeig(); },
+  fertig() { const p = S.p, f = p.f; p.fertig = !p.fertig; let t = ''; if (p.fertig && !f.ende) { if (f.datum === heute()) f.ende = uhr(); else t = 'Die Prüfung ist beendet. Sie war nicht heute, deshalb wurde keine Endzeit eingetragen. Bitte trage sie in den allgemeinen Angaben nach.'; } geaendert(); zeig(); if (t) melde(t); },
   async sichern() { await speichere(); fertigDlg([{ n: dateiName('Sicherung', 'json'), b: new Blob([JSON.stringify({ typ: 'pruefung', p: S.p })], { type: 'application/json' }) }], 'Datensicherung', 'Die Prüfung bleibt in der App, die Datei ist nur eine Kopie für den Notfall. Antippen in der Dateien-App zeigt nur Text. Zum Öffnen: „Alle Prüfungen“, dann „Sicherung laden“ und die Datei auswählen.'); },
   einlesen() { const i = document.createElement('input'); i.type = 'file'; i.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0'; document.querySelectorAll('[data-einlesen]').forEach(x => x.remove()); i.dataset.einlesen = ''; i.setAttribute('aria-hidden', 'true'); i.tabIndex = -1; i.onchange = () => { const f = i.files[0]; i.remove(); if (f) einlesen(f); }; document.body.append(i); i.click(); },
   async zentral() {
@@ -291,7 +297,7 @@ document.addEventListener('input', e => {
   else if (d.feld) { const a = S.p.a[d.id] ||= {}; a[d.feld] = v; } else if (d.lf) S.p.l[d.l][d.i][d.lf] = v; else if (d.mf) S.p.m[d.k][d.mf] = v; else if (d.xt) S.p.beg[S.bb].x[d.xt].t = v; else return;
   geaendert();
 });
-document.addEventListener('change', e => { const d = e.target.dataset; if (S.p && S.sicht === 'p' && (d.f || d.feld || d.mf || d.ber) && !['firma', 'adresse', 'zeit'].includes(d.f)) spaeter(); });
+document.addEventListener('change', e => { const d = e.target.dataset; if (S.p && S.sicht === 'p' && (d.f || d.feld || d.mf || d.ber) && !['firma', 'adresse', 'zeit', 'ende'].includes(d.f)) spaeter(); });
 /* Während getippt wird, nicht neu aufbauen */
 document.addEventListener('focusin', e => { if (e.target.matches('#inhalt input,#inhalt select')) clearTimeout(zeig.t); });
 
