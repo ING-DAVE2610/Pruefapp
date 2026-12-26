@@ -4,7 +4,7 @@ const Ink = {
   holen(k) { return this.daten()[k]; },
   leer(k) { const d = this.holen(k); return !d || !d.s.length; },
   html(k, h = 84, name = 'Notiz') {
-    return `<div class="ink" data-ink="${k}" data-h="${h}"><canvas aria-label="${name}, Zeichenfeld"></canvas><div class="w"><button type="button" data-inkundo title="Letzten Schritt zurücknehmen" aria-label="Letzten Schritt zurücknehmen">↶</button><button type="button" data-inkgross title="Feld vergrößern" aria-label="Feld vergrößern">＋</button></div></div>`;
+    return `<div class="ink" data-ink="${k}" data-h="${h}"><canvas aria-label="${name}, Zeichenfeld"></canvas><div class="w"><button type="button" data-inkundo title="Letzten Schritt zurücknehmen" aria-label="Letzten Schritt zurücknehmen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button type="button" data-inkgross title="Feld vergrößern" aria-label="Feld vergrößern"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div></div>`;
   },
   mal(g, s, f, farbe) {
     g.lineCap = g.lineJoin = 'round'; g.strokeStyle = g.fillStyle = farbe;

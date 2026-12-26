@@ -1,5 +1,5 @@
 /* Bei jeder Änderung hier und in sw.js erhöhen */
-const VERSION = '1.4';
+const VERSION = '1.5';
 /* Ablauf der App: Speicherung, Navigation, Bogen, Übersicht, Kompendium */
 const $ = (s, w = document) => w.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
