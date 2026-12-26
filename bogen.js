@@ -313,17 +313,18 @@ const MITTEL = [
   ['mas', 'Maschinen allgemein, z. B. Pressen', 0, 'nach Gefährdungsbeurteilung und Hersteller. Für Pressen mit Eingriff in den Gefahrenbereich hat sich jährlich bewährt', ['bs3_6', 'bs14'], 'k', '§ 3 Abs. 6 BetrSichV, für Pressen TRBS 1201 Anhang 4'],
 ];
 
+/* Vierter Wert: fester Schlüssel für Verknüpfungen, nicht ändern */
 const MERKLISTE = [
-  ['Verkehrs- und Fluchtwege', 'frei, gekennzeichnet, Notausgänge leicht zu öffnen', ['as3_1', 'st4_4']],
-  ['Brandschutz', 'Feuerlöscher zugänglich, gekennzeichnet, geprüft', ['as10_1', 'a22f']],
-  ['Maschinen', 'Schutzeinrichtungen vorhanden und wirksam, Prüfnachweise', ['bs14']],
-  ['Gefahrstoffe', 'Kennzeichnung, Lagerung, Auffangwannen', ['gs8_5']],
-  ['Ex-Bereiche', 'Warnzeichen, Zündquellen, geeignete Geräte', ['gs6_9']],
-  ['PSA', 'vorhanden, geeignet, wird getragen', ['as3_1']],
-  ['Lager und Regale', 'Belastungsangaben, Schäden, Prüfung', ['bs14', 't1201']],
-  ['Leitern und Tritte', 'Zustand, Prüfung', ['bs14', 't2121']],
-  ['Erste Hilfe', 'Verbandkasten vollständig, Aushang', ['as10_1']],
-  ['Arbeitsumgebung', 'Beleuchtung, Lärm, Lüftung, Ordnung', ['as3_1']],
+  ['Verkehrs- und Fluchtwege', 'frei, gekennzeichnet, Notausgänge leicht zu öffnen', ['as3_1', 'st4_4'], 'weg'],
+  ['Brandschutz', 'Feuerlöscher zugänglich, gekennzeichnet, geprüft', ['as10_1', 'a22f'], 'bra'],
+  ['Maschinen', 'Schutzeinrichtungen vorhanden und wirksam, Prüfnachweise', ['bs14'], 'mas'],
+  ['Gefahrstoffe', 'Kennzeichnung, Lagerung, Auffangwannen', ['gs8_5'], 'gef'],
+  ['Ex-Bereiche', 'Warnzeichen, Zündquellen, geeignete Geräte', ['gs6_9'], 'exs'],
+  ['PSA', 'vorhanden, geeignet, wird getragen', ['as3_1'], 'psa'],
+  ['Lager und Regale', 'Belastungsangaben, Schäden, Prüfung', ['bs14', 't1201'], 'lag'],
+  ['Leitern und Tritte', 'Zustand, Prüfung', ['bs14', 't2121'], 'lei'],
+  ['Erste Hilfe', 'Verbandkasten vollständig, Aushang', ['as10_1'], 'eh'],
+  ['Arbeitsumgebung', 'Beleuchtung, Lärm, Lüftung, Ordnung', ['as3_1'], 'umg'],
 ];
 
 /* Kategorien des Kompendiums, nach Anfang des Schlüssels */
