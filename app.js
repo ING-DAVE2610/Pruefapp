@@ -1,5 +1,5 @@
 /* Bei jeder Änderung hier und in sw.js erhöhen */
-const VERSION = '1.0';
+const VERSION = '1.1';
 /* Ablauf der App: Speicherung, Navigation, Bogen, Übersicht, Kompendium */
 const $ = (s, w = document) => w.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -24,7 +24,7 @@ for (const s of ABSCHNITTE) for (const g of s.gruppen) for (const it of g.punkte
 
 /* ---------- Kompendium ---------- */
 const kat = k => (KATEGORIEN.find(([a]) => k.startsWith(a)) || [, 'Eigene Texte'])[1];
-const recht = k => { const e = S.kb.e[k]; if (e) return e.weg ? null : e; const r = RECHT[k]; return r ? { n: r[0], t: r[1], k: kat(k) } : null; };
+const recht = k => { const e = S.kb.e[k]; if (e && !e.x) return e; const r = RECHT[k]; return r ? { n: r[0], t: r[1], k: kat(k) } : null; };
 const alleRechte = () => [...new Set([...Object.keys(RECHT), ...Object.keys(S.kb.e)])].map(k => [k, recht(k)]).filter(x => x[1]);
 const rechtVon = it => (S.p?.a[it.id]?.r || S.kb.l[it.id] || it.recht || []).filter(recht);
 
@@ -137,7 +137,7 @@ function start() {
 }
 function kompendium() {
   const q = S.such.toLowerCase(), G = {}; for (const [k, r] of alleRechte()) if (!q || (r.n + r.t + r.k).toLowerCase().includes(q)) (G[r.k] ||= []).push([k, r]);
-  return `<h1>Kompendium</h1><p class="leise" style="margin-top:8px">Rechtsgrundlagen zum Nachschlagen. Die Texte sind Zusammenfassungen und landen bei Mängeln im Revisionsschreiben.</p><div class="reihe" style="margin:14px 0"><input id="such" type="search" placeholder="Suchen, z. B. Leiter oder § 14" value="${esc(S.such)}" style="flex:1 1 240px" aria-label="Kompendium durchsuchen">${bt('kneu', '＋ Eigener Text', { c: 'haupt' })}${bt('einlesen', 'Importieren')}${bt('kexport', 'Exportieren')}</div><div id="kliste">${Object.entries(G).sort((a, b) => a[0].localeCompare(b[0], 'de')).map(([n, L]) => `<h2>${esc(n)}</h2><div class="liste">${L.map(([k, r]) => `<div class="eintrag"><div><b>${esc(r.n)}</b>${S.kb.e[k] ? ' <span class="leise">(eigener Text)</span>' : ''}<p style="margin:3px 0 0">${esc(r.t)}</p></div>${bt('kedit', 'Ändern', { d: `data-k="${k}"`, c: 'klein' })}</div>`).join('')}</div>`).join('') || '<p>Nichts gefunden.</p>'}</div>`;
+  return `<h1>Kompendium</h1><p class="leise" style="margin-top:8px">Rechtsgrundlagen zum Nachschlagen. Die Texte sind Zusammenfassungen und landen bei Mängeln im Revisionsschreiben.</p><div class="reihe" style="margin:14px 0"><input id="such" type="search" placeholder="Suchen, z. B. Leiter oder § 14" value="${esc(S.such)}" style="flex:1 1 240px" aria-label="Kompendium durchsuchen">${bt('kneu', '＋ Eigener Text', { c: 'haupt' })}${zentralAn ? bt('zentral', 'Für alle Geräte speichern') : ''}${bt('einlesen', 'Importieren')}${bt('kexport', 'Exportieren')}</div>${zentralAn ? `<p class="leise" id="zst" role="status">${esc(zText())}</p>` : ''}<div id="kliste">${Object.entries(G).sort((a, b) => a[0].localeCompare(b[0], 'de')).map(([n, L]) => `<h2>${esc(n)}</h2><div class="liste">${L.map(([k, r]) => `<div class="eintrag"><div><b>${esc(r.n)}</b>${S.kb.e[k] && !S.kb.e[k].x ? ' <span class="leise">(eigener Text)</span>' : ''}<p style="margin:3px 0 0">${esc(r.t)}</p></div>${bt('kedit', 'Ändern', { d: `data-k="${k}"`, c: 'klein' })}</div>`).join('')}</div>`).join('') || '<p>Nichts gefunden.</p>'}</div>`;
 }
 
 function kopf() {
@@ -167,6 +167,35 @@ async function speichere() {
 addEventListener('pagehide', speichere); document.addEventListener('visibilitychange', () => { if (document.hidden) speichere(); });
 Ink.daten = () => S.p.i; Ink.geaendert = () => { geaendert(); };
 const neuP = () => { const n = new Date(); return { id: uid(), v: 1, g: Date.now(), f: { datum: heute(), zeit: String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'), gp: [{}], ber: [{ id: uid() }] }, a: {}, l: {}, m: {}, beg: {}, i: {} }; };
+/* ---------- Zentrale Rechtstexte ----------
+   Die Datei rechtstexte.json liegt neben der App. e = Texte, l = Verknüpfungen je Prüfpunkt, g/lg = Zeit der letzten Änderung, x = gelöscht oder zurückgesetzt,
+   zg = Zeiten im zuletzt geladenen zentralen Stand. Bei gleichem Text gilt die neuere Fassung. */
+const ZDATEI = 'rechtstexte.json', zentralAn = window === top && location.protocol.startsWith('http');
+const kbForm = b => { b.e ||= {}; b.l ||= {}; b.lg ||= {}; b.zg ||= { e: {}, l: {} }; for (const k in b.e) b.e[k].g ||= 1; for (const p in b.l) b.lg[p] ||= 1; return b; };
+const kbOffen = () => ({ e: Object.keys(S.kb.e).filter(k => S.kb.e[k].g > (S.kb.zg.e[k] || 0)), l: Object.keys(S.kb.l).filter(p => S.kb.lg[p] > (S.kb.zg.l[p] || 0)) });
+function kbMischen(c) {
+  const ok = k => /^[a-z]\w*$/i.test(k), zg = { e: {}, l: {} }; let neu = 0;
+  for (const [k, v] of Object.entries(c.e || {})) { const g = +v?.g || 0; if (!ok(k) || !g || !(v.x || (typeof v.t === 'string' && v.n))) continue; zg.e[k] = g; if (g > (S.kb.e[k]?.g || 0)) { S.kb.e[k] = v.x ? { x: 1, g } : { n: String(v.n), t: v.t, k: String(v.k || 'Eigene Texte'), g }; neu++; } }
+  for (const [p, v] of Object.entries(c.l || {})) { const g = +c.lg?.[p] || 0; if (!IDX[p] || !g || !Array.isArray(v)) continue; zg.l[p] = g; if (g > (S.kb.lg[p] || 0)) { S.kb.l[p] = v.filter(k => typeof k === 'string'); S.kb.lg[p] = g; neu++; } }
+  S.kb.zg = zg; S.kb.stand = +c.stand || 0; return neu;
+}
+/* Löschung merken, damit andere Geräte sie übernehmen */
+const kbWeg = k => { if (S.kb.zg.e[k]) S.kb.e[k] = { x: 1, g: Date.now() }; else delete S.kb.e[k]; };
+let zLetzte = 0;
+async function kbHolen(sofort) {
+  if (!zentralAn || (!sofort && Date.now() - zLetzte < 30000)) return false; zLetzte = Date.now();
+  let r; try { r = await fetch(ZDATEI + '?z=' + Date.now(), { cache: 'no-store' }); } catch { return false; }
+  if (r.status === 404) { S.kb.zg = { e: {}, l: {} }; S.kb.stand = 0; await kbSichern(); return true; }
+  if (!r.ok) return false;
+  let c; try { c = await r.json(); } catch { S.zfehler = true; zStand(); return false; }
+  if (c?.typ !== 'rechtstexte') { S.zfehler = true; zStand(); return false; }
+  S.zfehler = false; const n = kbMischen(c); await kbSichern();
+  if (S.sicht === 'kb' && !dlg.open) { if (n && document.activeElement?.id !== 'such') zeig(); else zStand(); } return true;
+}
+const zText = () => { if (!zentralAn) return ''; const o = kbOffen(), n = o.e.length + (o.e.length ? 0 : o.l.length); return S.zfehler ? 'Die zentrale Datei ist nicht lesbar. Es gelten die Texte auf diesem Gerät. Speichere sie neu für alle Geräte.' : (S.kb.stand ? 'Zentraler Stand vom ' + new Date(S.kb.stand).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) + ' Uhr. ' : 'Noch keine zentrale Datei gefunden. ') + (n ? `${n} ${n === 1 ? 'Änderung ist' : 'Änderungen sind'} nur auf diesem Gerät.` : S.kb.stand ? 'Alle Änderungen sind zentral gespeichert.' : ''); };
+const zStand = () => { const e = $('#zst'); if (e) e.textContent = zText(); };
+/* Upload-Seite aus der Adresse der App ableiten: name.github.io/ordner/ */
+const ghSeite = l => { const m = /^([\w-]+)\.github\.io$/.exec(l.hostname), o = l.pathname.split('/')[1]; return m && o ? `https://github.com/${m[1]}/${o}/upload/main` : ''; };
 const kbSichern = () => DB.set('kb', S.kb).catch(() => melde('Das Kompendium konnte nicht gespeichert werden.'));
 
 /* ---------- Dialoge ---------- */
@@ -179,13 +208,14 @@ function kEdit(k) {
   const r = recht(k) || { n: '', t: '', k: 'Eigene Texte' }, P = Object.values(IDX).filter(it => (S.kb.l[it.id] || it.recht || []).includes(k)).map(it => it.id), K = [...new Set(alleRechte().map(x => x[1].k).concat('Eigene Texte'))].sort();
   auf(`<h2>${k ? 'Text ändern' : 'Eigener Text'}</h2><div style="display:grid;gap:12px"><label>Norm oder Titel<input id="kn" value="${esc(r.n)}"></label><label>Kategorie<input id="kk" list="kl" value="${esc(r.k)}"><datalist id="kl">${K.map(x => `<option>${esc(x)}`).join('')}</datalist></label><label>Text<textarea id="kt">${esc(r.t)}</textarea></label></div>
   <details><summary>Verknüpfte Prüfpunkte (<span id="kz">${P.length}</span>)</summary><div id="kp" style="max-height:34vh;overflow:auto">${ABSCHNITTE.map(s => `<p style="margin:10px 0 0"><b>${s.titel}</b></p>` + s.gruppen.flatMap(g => g.punkte || []).filter(it => it.recht?.length || it.typ).map(it => `<label class="wahlz"><input type="checkbox" value="${it.id}" ${P.includes(it.id) ? 'checked' : ''}><span>${esc(it.t)}</span></label>`).join('')).join('')}</div></details>
-  <div class="reihe" style="margin-top:14px">${bt('ksave', 'Speichern', { c: 'haupt', d: `data-k="${k || ''}"` })}${bt('zu', 'Abbrechen')}${k && S.kb.e[k] && RECHT[k] ? bt('kreset', 'Ursprünglichen Text wiederherstellen', { d: `data-k="${k}"` }) : ''}${k && !RECHT[k] ? bt('kweg', 'Löschen', { d: `data-k="${k}"`, c: 'rot' }) : ''}</div>`);
+  <div class="reihe" style="margin-top:14px">${bt('ksave', 'Speichern', { c: 'haupt', d: `data-k="${k || ''}"` })}${bt('zu', 'Abbrechen')}${k && S.kb.e[k] && !S.kb.e[k].x && RECHT[k] ? bt('kreset', 'Ursprünglichen Text wiederherstellen', { d: `data-k="${k}"` }) : ''}${k && !RECHT[k] ? bt('kweg', 'Löschen', { d: `data-k="${k}"`, c: 'rot' }) : ''}</div>`);
   $('#kp').onchange = () => $('#kz').textContent = $('#kp').querySelectorAll(':checked').length;
 }
 async function einlesen(file) {
   let d; try { d = JSON.parse(await file.text()); } catch { return melde('Diese Datei ist keine lesbare Sicherung.'); }
   if (d?.typ === 'pruefung' && d.p?.id && d.p.f && d.p.a) { const da = S.liste.some(x => x.id === d.p.id); const tu = async () => { zu(); await speichere(); const p = { ...neuP(), ...d.p }; S.p = p; schmutz = true; await speichere(); S.p = null; S.sicht = 'start'; zeig(true); }; return da ? frage('Diese Prüfung gibt es auf dem Gerät schon. Mit der Sicherung überschreiben?', 'Überschreiben', tu) : tu(); }
-  if (d?.typ === 'kompendium' && Array.isArray(d.eintraege)) { let n = 0; for (const x of d.eintraege) { if (typeof x?.text !== 'string' || !x.norm) continue; const k = /^[\w-]+$/.test(x.id || '') ? x.id : 'eig_' + uid(); S.kb.e[k] = { n: String(x.norm), t: x.text, k: String(x.kat || 'Eigene Texte') }; for (const p of x.punkte || []) if (IDX[p]) { const l = S.kb.l[p] ||= []; if (!l.includes(k)) l.push(k); } n++; } await kbSichern(); S.sicht = 'kb'; zeig(true); return melde(`${n} Texte übernommen.`); }
+  if (d?.typ === 'rechtstexte') { const zg = S.kb.zg, st = S.kb.stand, n = kbMischen(d); S.kb.zg = zg; S.kb.stand = st; await kbSichern(); S.sicht = 'kb'; zeig(true); return melde(n ? `${n} Änderungen übernommen.` : 'Alles war schon auf dem neuesten Stand.'); }
+  if (d?.typ === 'kompendium' && Array.isArray(d.eintraege)) { let n = 0; for (const x of d.eintraege) { if (typeof x?.text !== 'string' || !x.norm) continue; const k = /^[\w-]+$/.test(x.id || '') ? x.id : 'eig_' + uid(); S.kb.e[k] = { n: String(x.norm), t: x.text, k: String(x.kat || 'Eigene Texte'), g: Date.now() }; for (const p of x.punkte || []) if (IDX[p]) { const l = S.kb.l[p] ||= [...(IDX[p].recht || [])]; if (!l.includes(k)) { l.push(k); S.kb.lg[p] = Date.now(); } S.kb.lg[p] ||= Date.now(); } n++; } await kbSichern(); S.sicht = 'kb'; zeig(true); return melde(`${n} Texte übernommen.`); }
   melde('Diese Datei passt nicht zur App.');
 }
 const dateiName = (a, e) => `${a}_${(S.p?.f.firma || 'Betrieb').normalize('NFC').replace(/[^\p{L}\d]+/gu, '_').replace(/^_|_$/g, '').slice(0, 40)}_${S.p?.f.datum || heute()}.${e}`;
@@ -197,7 +227,7 @@ const T = {
   async auf(d) { const p = await DB.get('p_' + d.p); if (!p) return melde('Die Prüfung wurde nicht gefunden.'); S.p = p; S.sicht = 'p'; S.sec = 'allg'; Ink.hist = {}; zeig(true); },
   weg(d) { const p = S.liste.find(x => x.id === d.p); frage(`„${p.firma || 'Ohne Namen'}“ endgültig löschen? Das lässt sich nicht rückgängig machen.`, 'Löschen', async () => { S.liste = S.liste.filter(x => x.id !== d.p); await DB.del('p_' + d.p); await DB.set('liste', S.liste).catch(() => { }); zeig(); }); },
   async start() { await speichere(); if (S.sicht === 'kb' && S.p) S.sicht = 'p'; else { S.sicht = 'start'; S.p = null; } zeig(true); },
-  async kompendium() { await speichere(); S.sicht = 'kb'; zeig(true); },
+  async kompendium() { await speichere(); S.sicht = 'kb'; zeig(true); kbHolen(); },
   navauf() { $('#app').classList.toggle('navauf'); },
   gehe(d) { S.sec = d.s; zeig(true); },
   weiter() { const L = ['allg', ...ABSCHNITTE.filter(s => !s.wenn || s.wenn(c)).map(s => s.id), 'beg']; S.sec = L[L.indexOf(S.sec) + 1] || 'ueb'; zeig(true); },
@@ -227,11 +257,17 @@ const T = {
   async sichern() { await speichere(); fertigDlg([{ n: dateiName('Sicherung', 'json'), b: new Blob([JSON.stringify({ typ: 'pruefung', p: S.p })], { type: 'application/json' }) }], 'Datensicherung', 'Die Prüfung bleibt in der App, die Datei ist nur eine Kopie für den Notfall. Antippen in der Dateien-App zeigt nur Text. Zum Öffnen: „Alle Prüfungen“, dann „Sicherung laden“ und die Datei auswählen.'); },
   kexport() { fertigDlg([{ n: `Kompendium_${heute()}.json`, b: new Blob([JSON.stringify({ typ: 'kompendium', eintraege: alleRechte().map(([k, r]) => ({ id: k, kat: r.k, norm: r.n, text: r.t, punkte: Object.values(IDX).filter(it => (S.kb.l[it.id] || it.recht || []).includes(k)).map(it => it.id) })) }, null, 1)], { type: 'application/json' }) }], 'Kompendium exportieren', 'Die Datei enthält alle Texte mit ihren Verknüpfungen.'); },
   einlesen() { const i = document.createElement('input'); i.type = 'file'; i.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0'; document.querySelectorAll('[data-einlesen]').forEach(x => x.remove()); i.dataset.einlesen = ''; i.setAttribute('aria-hidden', 'true'); i.tabIndex = -1; i.onchange = () => { const f = i.files[0]; i.remove(); if (f) einlesen(f); }; document.body.append(i); i.click(); },
+  async zentral() {
+    auf('<p role="status">Der zentrale Stand wird abgeglichen …</p>'); const ok = await kbHolen(true); if (!ok && !S.zfehler) return melde('Dafür braucht die App Internet. Deine Änderungen bleiben auf diesem Gerät gespeichert.');
+    zeig(); const o = kbOffen(), N = o.e.map(k => { const r = recht(k); return S.kb.e[k].x ? (r ? r.n + ' (zurück zum ursprünglichen Text)' : 'Ein gelöschter Text') : r.n; }); if (!N.length && !o.l.length && !S.zfehler) return melde('Alle Änderungen sind schon zentral gespeichert.');
+    const { e, l, lg } = S.kb, u = ghSeite(location);
+    fertigDlg([{ n: ZDATEI, b: new Blob([JSON.stringify({ typ: 'rechtstexte', stand: Date.now(), e, l, lg }, null, 1)], { type: 'application/json' }) }], 'Für alle Geräte speichern', `<b>Neu in der Datei:</b> ${N.length ? N.map(esc).join('; ') : 'geänderte Verknüpfungen'}</p><p><b>Die Datei ist öffentlich.</b> Es dürfen keine Betriebe, Namen oder Fälle darin stehen.</p><ol style="margin:0 0 12px;padding-left:22px"><li>Datei sichern. Sie muss genau <b>${ZDATEI}</b> heißen, ohne Zusatz wie „(1)“ oder „2“.</li><li>${u ? `<a href="${u}" target="_blank" rel="noopener">Upload-Seite bei GitHub öffnen</a>` : 'Den Ordner der App bei GitHub öffnen'} und die Datei dort hochladen.</li><li>„Commit changes“ antippen. Nach einigen Minuten holen sich alle Geräte den neuen Stand.</li></ol><p>`);
+  },
   kneu() { kEdit(''); }, kedit(d) { kEdit(d.k); },
-  async ksave(d) { const n = $('#kn').value.trim(), t = $('#kt').value.trim(); if (!n || !t) { $(n ? '#kt' : '#kn').focus(); return; } const k = d.k || 'eig_' + uid(), an = new Set([...$('#kp').querySelectorAll(':checked')].map(x => x.value)); const r = recht(k), kk = $('#kk').value.trim() || 'Eigene Texte'; if (!r || r.n !== n || r.t !== t || r.k !== kk) S.kb.e[k] = { n, t, k: kk };
-    for (const it of Object.values(IDX)) { const l = S.kb.l[it.id] || it.recht || [], hat = l.includes(k); if (hat !== an.has(it.id)) S.kb.l[it.id] = hat ? l.filter(x => x !== k) : [k, ...l]; } await kbSichern(); zu(); zeig(); },
-  async kreset(d) { delete S.kb.e[d.k]; await kbSichern(); zu(); zeig(); },
-  kweg(d) { frage('Diesen Text löschen?', 'Löschen', async () => { delete S.kb.e[d.k]; for (const p in S.kb.l) S.kb.l[p] = S.kb.l[p].filter(x => x !== d.k); await kbSichern(); zeig(); }); },
+  async ksave(d) { const n = $('#kn').value.trim(), t = $('#kt').value.trim(); if (!n || !t) { $(n ? '#kt' : '#kn').focus(); return; } const k = d.k || 'eig_' + uid(), an = new Set([...$('#kp').querySelectorAll(':checked')].map(x => x.value)); const r = recht(k), kk = $('#kk').value.trim() || 'Eigene Texte'; if (!r || r.n !== n || r.t !== t || r.k !== kk) S.kb.e[k] = { n, t, k: kk, g: Date.now() };
+    for (const it of Object.values(IDX)) { const l = S.kb.l[it.id] || it.recht || [], hat = l.includes(k); if (hat !== an.has(it.id)) { S.kb.l[it.id] = hat ? l.filter(x => x !== k) : [k, ...l]; S.kb.lg[it.id] = Date.now(); } } await kbSichern(); zu(); zeig(); },
+  async kreset(d) { kbWeg(d.k); await kbSichern(); zu(); zeig(); },
+  kweg(d) { frage('Diesen Text löschen?', 'Löschen', async () => { kbWeg(d.k); for (const p in S.kb.l) if (S.kb.l[p].includes(d.k)) { S.kb.l[p] = S.kb.l[p].filter(x => x !== d.k); S.kb.lg[p] = Date.now(); } await kbSichern(); zeig(); }); },
   async export() { await speichere(); auf(`<h2>Exportieren</h2><p>Du bekommst den Aktenvermerk und den Entwurf des Revisionsschreibens. Word kannst du am Rechner weiterbearbeiten, PDF eignet sich zum Ansehen und Ablegen.</p><div style="display:grid;gap:9px">${bt('expo', 'Word (.docx)', { c: 'haupt', d: 'data-o="docx"' })}${bt('expo', 'PDF', { c: 'haupt', d: 'data-o="pdf"' })}</div><p></p>${bt('zu', 'Abbrechen')}`); },
   async expo(d) { const n = d.o === 'pdf' ? 'PDF-Dateien' : 'Word-Dateien'; auf(`<h2>${n}</h2><p role="status">Dateien werden erstellt …</p>`); try { fertigDlg(await Export.alles(d.o), n + ' fertig', 'Die Handschrift steht als Bild im Dokument. ' + (d.o === 'pdf' ? 'Zum Ergänzen von Fristen und Forderungen nimm die Word-Dateien.' : 'Fristen und Forderungen ergänzt du am Rechner.')); } catch (e) { console.error(e); melde(`Die ${n} konnten nicht erstellt werden: ` + e.message); } },
   async teilen() { try { await navigator.share({ files: S.dateien.map(d => new File([d.b], d.n, { type: d.b.type })) }); } catch (e) { if (e.name !== 'AbortError') $('#dm').textContent = 'Teilen ging nicht. Bitte einzeln sichern.'; } },
@@ -252,8 +288,9 @@ document.addEventListener('change', e => { const d = e.target.dataset; if (S.p &
 document.addEventListener('focusin', e => { if (e.target.matches('#inhalt input,#inhalt select')) clearTimeout(zeig.t); });
 
 (async () => {
-  const ok = await DB.auf(); S.kb = (ok && await DB.get('kb').catch(() => 0)) || S.kb; S.liste = (ok && await DB.get('liste').catch(() => 0)) || [];
+  const ok = await DB.auf(); S.kb = (ok && await DB.get('kb').catch(() => 0)) || S.kb; kbForm(S.kb); S.liste = (ok && await DB.get('liste').catch(() => 0)) || [];
   Ink.finger = innerWidth < 700; S.dl = window.claude?.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null);
   zeig(true); if (!ok) melde('Dieser Browser erlaubt kein Speichern. Eingaben gehen beim Schließen verloren.'); navigator.storage?.persist?.().catch(() => { });
+  kbHolen(); document.addEventListener('visibilitychange', () => { if (!document.hidden) kbHolen(); }); addEventListener('online', () => kbHolen());
   if (window === top && 'serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker?.register('sw.js').catch(() => { });
 })();
